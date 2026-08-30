@@ -27,7 +27,13 @@ interface InputState {
   replyToName: string;
 }
 
-export function CommentSection({ postId }: { postId: string }) {
+export function CommentSection({ postId, blockedIds = [] }: { postId: string; blockedIds?: string[] }) {
+  const filterBlockedTree = (list: CommentNode[]): CommentNode[] =>
+    blockedIds.length === 0
+      ? list
+      : list
+          .filter((n) => !blockedIds.includes(n.user_id))
+          .map((n) => ({ ...n, children: filterBlockedTree(n.children) }));
   const { user } = useSession();
   const qc = useQueryClient();
   const [content, setContent] = useState("");
@@ -41,7 +47,7 @@ export function CommentSection({ postId }: { postId: string }) {
   const treeQuery = useQuery({
     queryKey: ["comments", postId, user?.id ?? "anon"],
     queryFn: async () => {
-      const tree = await fetchComments(postId);
+      const tree = filterBlockedTree(await fetchComments(postId));
       const ids: string[] = [];
       const walk = (list: CommentNode[]) => {
         for (const n of list) {

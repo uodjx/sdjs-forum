@@ -10,7 +10,7 @@ import {
   MessageSquare, Pin, ShieldCheck, ShoppingBag, Star, Trash2, Ban,
 } from "lucide-react";
 import type { LostFoundItem, MarketplaceItem, Poll, Post } from "@/lib/types";
-import { fetchReactionStats } from "@/lib/queries";
+import { fetchReactionStats, fetchBlockedIds } from "@/lib/queries";
 import type { ReactionCounts, ReactionType } from "@/lib/types";
 import { emptyCounts } from "@/lib/utils";
 import { ReactionBar } from "@/components/reaction-bar";
@@ -29,6 +29,7 @@ const ReportDialog = dynamic(() => import("@/components/report-dialog").then((m)
 
 interface PostBundle {
   post: Post;
+  commentBlockedIds: string[];
   counts: ReactionCounts;
   mine: ReactionType | null;
   faved: boolean;
@@ -100,8 +101,10 @@ export default function PostPage() {
       const { data: lfData } = await supabase().from("lost_found_items").select("*").eq("post_id", id).maybeSingle();
       const { data: mpData } = await supabase().from("marketplace_items").select("*").eq("post_id", id).maybeSingle();
 
+      const commentBlockedIds = user ? await fetchBlockedIds(user.id) : [];
       return {
         post,
+        commentBlockedIds,
         counts: stats.byId[id] ?? emptyCounts(),
         mine: stats.mine[id] ?? null,
         faved,
@@ -129,7 +132,7 @@ export default function PostPage() {
     );
   if (bundleQuery.isLoading || !bundle) return <Spinner />;
 
-  const { post, counts, mine, faved, poll, lf, mp, blocked } = bundle;
+  const { post, counts, mine, faved, poll, lf, mp, blocked, commentBlockedIds } = bundle;
   const isAnon = post.is_anonymous || post.boards?.type === "treehole";
   const { name } = displayName(post.is_anonymous, post.profiles);
   const isMine = user?.id === post.user_id;
@@ -372,7 +375,7 @@ export default function PostPage() {
       {blocked ? (
         <div className="card p-6 text-center text-[13px] text-text2">你已拉黑该用户，评论区已隐藏</div>
       ) : (
-        <CommentSection postId={post.id} />
+        <CommentSection postId={post.id} blockedIds={commentBlockedIds} />
       )}
 
       <ReportDialog targetType="post" targetId={post.id} open={reportOpen} onClose={() => setReportOpen(false)} />
