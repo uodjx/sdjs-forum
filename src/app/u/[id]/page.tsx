@@ -8,9 +8,10 @@ import type { Post, Profile } from "@/lib/types";
 import { fetchPosts, fetchBlockedIds } from "@/lib/queries";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
-import { Empty, NotConfigured, Avatar, LevelChip, ExpBar, ConfirmButton, PostCardSkeleton, Spinner } from "@/components/ui";
+import { Empty, NotConfigured, Avatar, LevelChip, ExpBar, ConfirmButton, PostCardSkeleton, Spinner, TitleTag, Skeleton } from "@/components/ui";
 import { PostCard } from "@/components/post-card";
-import { levelTitle, BADGES } from "@/lib/constants";
+import { levelTitle } from "@/lib/constants";
+import { fetchUserTitles } from "@/lib/queries";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 
@@ -44,12 +45,9 @@ export default function UserProfilePage() {
     },
   });
 
-  const { data: badges } = useQuery({
-    queryKey: ["badges", id],
-    queryFn: async () => {
-      const { data } = await supabase().from("user_badges").select("badge_key").eq("user_id", id);
-      return ((data ?? []) as { badge_key: string }[]).map((r) => r.badge_key);
-    },
+  const { data: userTitles, isLoading: titlesLoading } = useQuery({
+    queryKey: ["userTitles", id],
+    queryFn: () => fetchUserTitles(id),
     enabled: Boolean(profile),
   });
 
@@ -115,23 +113,20 @@ export default function UserProfilePage() {
         <div className="mt-4">
           <ExpBar level={profile.level} exp={profile.exp} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {BADGES.map((b) => {
-            const got = badges?.includes(b.key);
-            return (
-              <span
-                key={b.key}
-                title={`${b.name}：${b.desc}`}
-                className={
-                  got
-                    ? "pill border border-amber/40 bg-amber/10 text-amber"
-                    : "pill border border-bd bg-surface2 text-text2 opacity-60"
-                }
-              >
-                <Award size={11} /> {b.name}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {titlesLoading ? (
+            <Skeleton className="h-5 w-48 rounded-full" />
+          ) : (userTitles ?? []).length === 0 ? (
+            <span className="flex items-center gap-1.5 text-xs text-text2">
+              <Award size={12} /> 暂无称号
+            </span>
+          ) : (
+            userTitles!.map((t) => (
+              <span key={t.id} title={t.titles?.description ?? t.titles?.name}>
+                <TitleTag name={t.titles?.name ?? "称号"} color={t.titles?.color ?? "#4F46E5"} />
               </span>
-            );
-          })}
+            ))
+          )}
         </div>
       </header>
 

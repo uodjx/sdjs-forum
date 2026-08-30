@@ -2,26 +2,47 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Eye, Flame, MapPin, MessageCircle, Pin } from "lucide-react";
+import { Eye, Film, Flame, MapPin, MessageCircle, Pin, Play } from "lucide-react";
 import type { Post, MarketplaceItem, LostFoundItem } from "@/lib/types";
-import { Avatar, LevelChip, Tag } from "@/components/ui";
+import { Avatar, LevelChip, Tag, TitleTag } from "@/components/ui";
+import { VideoPlayer } from "@/components/video-player";
+import { isVideoUrl, isGifUrl } from "@/components/media-uploader";
 import { displayName, timeAgo, formatNum, cn } from "@/lib/utils";
 
-function Thumb({ src, alt, fill }: { src: string; alt: string; fill?: boolean }) {
+// GIF 走原生 img 保留动画（next/image 优化会把动图压成静态）
+function StaticOrGif({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  if (isGifUrl(src)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={alt} loading="lazy" className={cn("object-cover", className)} />
+    );
+  }
   return (
-    <span
-      className={cn(
-        "relative block overflow-hidden rounded-md border border-bd bg-surface2",
-        fill ? "aspect-square w-full" : "h-24 w-24"
-      )}
-    >
+    <span className="relative block h-full w-full overflow-hidden">
       <Image src={src} alt={alt} fill sizes="160px" className="object-cover" />
+    </span>
+  );
+}
+
+function Thumb({ src, alt }: { src: string; alt: string }) {
+  return (
+    <span className="relative block aspect-square w-full overflow-hidden rounded-md border border-bd bg-surface2">
+      <StaticOrGif src={src} alt={alt} className="h-full w-full" />
+      {isGifUrl(src) && (
+        <span className="absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 text-[9px] font-bold text-white">GIF</span>
+      )}
     </span>
   );
 }
 
 // 详情页大图：保持原始比例，宽度撑满
 export function LazyImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  if (isGifUrl(src)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={alt} loading="lazy" className={cn("w-full rounded-lg border border-bd bg-surface2", className)} />
+    );
+  }
   return (
     <Image
       src={src}
@@ -47,6 +68,8 @@ export function PostCard({
   const isAnon = post.is_anonymous || post.boards?.type === "treehole";
   const { name } = displayName(post.is_anonymous, author);
   const board = post.boards;
+  const imgs = post.images.filter((u) => !isVideoUrl(u));
+  const vids = post.images.filter(isVideoUrl);
 
   return (
     <article className="card card-hover p-4">
@@ -61,6 +84,7 @@ export function PostCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text2">
             <span className={cn("font-medium", isAnon ? "text-text2" : "text-text")}>{name}</span>
+            {post.title_info && !isAnon && <TitleTag name={post.title_info.name} color={post.title_info.color} size="xs" />}
             {!isAnon && author && <LevelChip level={author.level} size="xs" />}
             {board && (
               <Link href={`/board/${post.board_id}`} className="shrink-0">
@@ -119,14 +143,27 @@ export function PostCard({
             </div>
           )}
 
-          {post.images.length > 0 && (
-            <div className={cn("mt-2 grid gap-1.5", post.images.length === 1 ? "max-w-28 grid-cols-1" : "max-w-56 grid-cols-3")}>
-              {post.images.slice(0, 3).map((img, i) => (
-                <Thumb key={i} src={img} alt={`${post.title} 图片${i + 1}`} fill />
+          {/* 图片/GIF 缩略图 */}
+          {imgs.length > 0 && (
+            <div className={cn("mt-2 grid gap-1.5", imgs.length === 1 ? "max-w-28 grid-cols-1" : "max-w-56 grid-cols-3")}>
+              {imgs.slice(0, 3).map((img, i) => (
+                <Thumb key={i} src={img} alt={`${post.title} 图片${i + 1}`} />
               ))}
-              {post.images.length > 3 && (
+              {imgs.length > 3 && (
                 <span className="flex aspect-square items-center justify-center rounded-md border border-bd bg-surface2 text-xs text-text2">
-                  +{post.images.length - 3}
+                  +{imgs.length - 3}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* 视频：列表页仅显示占位，点击后加载 */}
+          {vids.length > 0 && (
+            <div className={cn("mt-2", imgs.length > 0 ? "max-w-56" : "max-w-xs")}>
+              <VideoPlayer src={vids[0]} compact={imgs.length > 0} className={imgs.length > 0 ? "h-20" : undefined} />
+              {vids.length > 1 && (
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-text2">
+                  <Film size={11} /> 共 {vids.length} 个视频
                 </span>
               )}
             </div>
@@ -142,6 +179,12 @@ export function PostCard({
             {post.reaction_count > 0 && (
               <span className="inline-flex items-center gap-1 tnum">
                 <Flame size={13} /> {formatNum(post.reaction_count)}
+              </span>
+            )}
+            {(vids.length > 0 || post.images.some(isGifUrl)) && (
+              <span className="inline-flex items-center gap-1">
+                {vids.length > 0 && <Play size={12} />}
+                {post.images.some(isGifUrl) && <span className="rounded bg-black/60 px-1 text-[9px] font-bold text-white">GIF</span>}
               </span>
             )}
             {post.status === "pending" && <Tag color="var(--amber)">审核中</Tag>}

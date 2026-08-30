@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Award, Bookmark, FileEdit, KeyRound, LogOut, Settings as SettingsIcon, SquarePen, Ban, ImagePlus,
+  Award, Bookmark, FileEdit, KeyRound, LogOut, Settings as SettingsIcon, SquarePen, Ban,
 } from "lucide-react";
-import imageCompression from "browser-image-compression";
 import type { Post, Draft, Profile } from "@/lib/types";
-import { fetchPosts } from "@/lib/queries";
-import { supabase, supabaseConfigured, IMAGE_BUCKET } from "@/lib/supabase";
+import { fetchPosts, fetchUserTitles } from "@/lib/queries";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
-import { Empty, NotConfigured, Avatar, LevelChip, ExpBar, ConfirmButton, SegmentedTabs, PostCardSkeleton } from "@/components/ui";
+import { Empty, NotConfigured, Avatar, LevelChip, ExpBar, ConfirmButton, SegmentedTabs, PostCardSkeleton, TitleTag, Skeleton } from "@/components/ui";
+import { AvatarUploader } from "@/components/avatar-uploader";
 import { PostCard } from "@/components/post-card";
-import { BADGES, levelTitle } from "@/lib/constants";
+import { levelTitle } from "@/lib/constants";
 import { toast } from "sonner";
 import { cn, timeAgo, toEmail } from "@/lib/utils";
 
@@ -57,17 +57,7 @@ export default function MyProfilePage() {
         <div className="mt-4">
           <ExpBar level={profile.level} exp={profile.exp} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {BADGES.map((b) => (
-            <span
-              key={b.key}
-              title={`${b.name}：${b.desc}`}
-              className="pill border border-bd bg-surface2 text-text2"
-            >
-              <Award size={11} /> {b.name}
-            </span>
-          ))}
-        </div>
+        <MyTitles userId={user.id} />
       </header>
 
       <nav className="overflow-x-auto pb-0.5">
@@ -106,6 +96,28 @@ function MyPosts({ userId }: { userId: string }) {
     <div className="space-y-3">
       {posts.map((p: Post) => (
         <PostCard key={p.id} post={p} />
+      ))}
+    </div>
+  );
+}
+
+function MyTitles({ userId }: { userId: string }) {
+  const { data: titles, isLoading } = useQuerySafe(["myTitlesFull", userId], () => fetchUserTitles(userId));
+  if (isLoading) return <Skeleton className="h-6 w-64 rounded-full" />;
+  if (!titles || titles.length === 0)
+    return (
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-text2">
+        <Award size={12} /> 暂无称号 —— 管理员可能正在为你准备惊喜
+      </p>
+    );
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {titles.map((t) => (
+        <TitleTag
+          key={t.id}
+          name={t.titles?.name ?? "称号"}
+          color={t.titles?.color ?? "#4F46E5"}
+        />
       ))}
     </div>
   );
@@ -222,8 +234,6 @@ function Settings({ profile, onSaved }: { profile: Profile; onSaved: () => void 
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url);
   const [newPwd, setNewPwd] = useState("");
   const [pwd2, setPwd2] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
 
   const saveProfile = async () => {
     const { error } = await supabase()
@@ -236,35 +246,6 @@ function Settings({ profile, onSaved }: { profile: Profile; onSaved: () => void 
     }
     toast.success("资料已保存");
     onSaved();
-  };
-
-  const uploadAvatar = async (f: File | undefined) => {
-    if (!f) return;
-    if (!f.type.startsWith("image/")) {
-      toast.error("只能上传图片");
-      return;
-    }
-    if (f.size > 2 * 1024 * 1024) {
-      toast.error("头像不超过 2MB");
-      return;
-    }
-    setUploading(true);
-    try {
-      const compressed = await imageCompression(f, { maxSizeMB: 0.5, maxWidthOrHeight: 512, useWebWorker: true });
-      const ext = compressed.type === "image/png" ? "png" : "jpg";
-      const path = `avatar-${profile.id}-${Date.now()}.${ext}`;
-      const { error } = await supabase().storage.from(IMAGE_BUCKET).upload(path, compressed, { upsert: true, contentType: compressed.type });
-      if (error) throw error;
-      const { data } = supabase().storage.from(IMAGE_BUCKET).getPublicUrl(path);
-      setAvatarUrl(data.publicUrl);
-      await supabase().from("profiles").update({ avatar_url: data.publicUrl }).eq("id", profile.id);
-      toast.success("头像已更新");
-      onSaved();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "上传失败");
-    } finally {
-      setUploading(false);
-    }
   };
 
   const changePwd = async () => {
@@ -294,11 +275,15 @@ function Settings({ profile, onSaved }: { profile: Profile; onSaved: () => void 
         </p>
         <div className="flex items-center gap-3">
           <Avatar name={profile.username} url={avatarUrl} size={52} />
-          <button onClick={() => fileRef.current?.click()} disabled={uploading} className="btn btn-secondary btn-sm">
-            <ImagePlus size={13} /> {uploading ? "上传中…" : "更换头像"}
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => uploadAvatar(e.target.files?.[0])} aria-label="选择头像" />
+          <AvatarUploader
+            userId={profile.id}
+            onUpdated={(url) => {
+              setAvatarUrl(url);
+              onSaved();
+            }}
+          />
         </div>
+        <p className="text-[11px] text-text2">支持 JPG / PNG / WebP，≤5MB，上传时可裁剪为正方形</p>
         <div>
           <label className="mb-1 block text-xs font-medium">匿名昵称（匿名发帖时显示）</label>
           <input value={anonName} onChange={(e) => setAnonName(e.target.value)} className="input-base w-full px-3 py-2 text-[13px]" />

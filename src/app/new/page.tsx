@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Hash, Inbox, Lock, Trash2 } from "lucide-react";
+import { Award, BarChart3, Hash, Inbox, Lock, Trash2 } from "lucide-react";
 import type { Board, Draft } from "@/lib/types";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
+import { fetchUserTitles } from "@/lib/queries";
+import { useQuery } from "@tanstack/react-query";
 import { Spinner, NotConfigured, Empty } from "@/components/ui";
-import { ImageUploader } from "@/components/image-uploader";
+import { MediaUploader } from "@/components/media-uploader";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +44,7 @@ function NewPostInner() {
   const [mp, setMp] = useState({ price: "", condition: "" });
   const [submitting, setSubmitting] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [showTitle, setShowTitle] = useState("");
 
   const board = boards.find((b) => b.id === boardId) ?? null;
   const topicId = params.get("topic");
@@ -58,6 +61,14 @@ function NewPostInner() {
       .order("sort_order")
       .then(({ data }) => setBoards((data as Board[]) ?? []));
   }, []);
+
+  // 我的称号（发帖时可选展示一枚）
+  const { data: myTitles } = useQuery({
+    queryKey: ["myTitles", user?.id],
+    queryFn: () => fetchUserTitles(user!.id),
+    enabled: Boolean(user),
+    select: (rows) => rows.map((r) => ({ id: r.title_id, name: r.titles?.name ?? "", color: r.titles?.color ?? "#4F46E5" })),
+  });
 
   // 载入该板块草稿
   useEffect(() => {
@@ -159,6 +170,7 @@ function NewPostInner() {
           images,
           is_anonymous: effectiveAnon,
           topic_id: topicId,
+          title_id: showTitle || null,
         })
         .select("id,status")
         .single();
@@ -283,7 +295,7 @@ function NewPostInner() {
           placeholder="正文…（树洞里可以说说今天的心情）"
           className="input-base min-h-40 w-full resize-y px-3 py-2.5"
         />
-        <ImageUploader value={images} onChange={setImages} />
+        <MediaUploader value={images} onChange={setImages} />
 
         {isLostFound && (
           <div className="space-y-2.5 rounded-lg border p-3" style={{ borderColor: "color-mix(in srgb, var(--green) 40%, var(--border))" }}>
@@ -376,6 +388,25 @@ function NewPostInner() {
               </button>
             )}
           </div>
+        )}
+
+        {(myTitles ?? []).length > 0 && (
+          <label className="flex items-center gap-1.5 text-[13px] text-text2">
+            <Award size={13} className="text-amber" />
+            展示称号
+            <select
+              value={showTitle}
+              onChange={(e) => setShowTitle(e.target.value)}
+              className="input-base px-2 py-1 text-xs"
+            >
+              <option value="">不展示</option>
+              {myTitles!.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
         <label className={cn("flex items-center gap-2 text-[13px]", isTreehole ? "text-text2" : "cursor-pointer")}>

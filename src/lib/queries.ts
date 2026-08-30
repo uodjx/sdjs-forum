@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase, translateDbError } from "./supabase";
-import type { Post, Comment, ReactionType, ReactionCounts } from "./types";
+import type { Post, Comment, ReactionType, ReactionCounts, UserTitle } from "./types";
 import { emptyCounts } from "./utils";
 
 export type PostSort = "latest" | "hot" | "reply";
@@ -28,7 +28,7 @@ export async function fetchPosts(opts: FetchPostsOpts = {}): Promise<PostsPage> 
   const page = opts.page ?? 0;
   let q = supabase()
     .from("posts")
-    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type)")
+    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type), title_info:titles(name,color)")
     .range(page * limit, page * limit + limit);
 
   if (opts.status === "all") {
@@ -45,7 +45,7 @@ export async function fetchPosts(opts: FetchPostsOpts = {}): Promise<PostsPage> 
     // 收藏列表：通过 favorites 关联查询
     const { data } = await supabase()
       .from("favorites")
-      .select("posts(*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type)), post_id, created_at")
+      .select("posts(*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type), title_info:titles(name,color)), post_id, created_at")
       .eq("user_id", opts.favoriteOf)
       .order("created_at", { ascending: false })
       .range(page * limit, page * limit + limit);
@@ -69,7 +69,7 @@ export async function fetchPosts(opts: FetchPostsOpts = {}): Promise<PostsPage> 
 export async function fetchHotPosts(sinceIso: string, limit = 5): Promise<Post[]> {
   const { data } = await supabase()
     .from("posts")
-    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(name,icon,color,type)")
+    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(name,icon,color,type), title_info:titles(name,color)")
     .eq("status", "published")
     .gte("created_at", sinceIso)
     .order("reaction_count", { ascending: false })
@@ -81,7 +81,7 @@ export async function fetchHotPosts(sinceIso: string, limit = 5): Promise<Post[]
 export async function fetchPost(id: string): Promise<Post | null> {
   const { data } = await supabase()
     .from("posts")
-    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type)")
+    .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type), title_info:titles(name,color)")
     .eq("id", id)
     .maybeSingle();
   return (data as unknown as Post) ?? null;
@@ -95,7 +95,7 @@ export async function fetchComments(postId: string): Promise<CommentNode[]> {
   const { data, error } = await supabase()
     .from("comments")
     .select(
-      "*, profiles!comments_user_id_fkey(username,anonymous_name,avatar_url,level), reply_to:profiles!comments_reply_to_user_id_fkey(username,anonymous_name)"
+      "*, profiles!comments_user_id_fkey(username,anonymous_name,avatar_url,level), reply_to:profiles!comments_reply_to_user_id_fkey(username,anonymous_name), title_info:titles(name,color)"
     )
     .eq("post_id", postId)
     .order("created_at", { ascending: true });
@@ -157,6 +157,16 @@ export async function toggleFavorite(postId: string, userId: string): Promise<bo
   }
   await supabase().from("favorites").insert({ user_id: userId, post_id: postId });
   return true;
+}
+
+
+// 用户被授予的称号（含称号详情）
+export async function fetchUserTitles(userId: string): Promise<UserTitle[]> {
+  const { data } = await supabase()
+    .from("user_titles")
+    .select("*, titles(name, color, description)")
+    .eq("user_id", userId);
+  return ((data ?? []) as unknown as UserTitle[]) ?? [];
 }
 
 // 黑名单 id 列表（用于前台内容过滤）

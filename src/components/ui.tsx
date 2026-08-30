@@ -88,6 +88,23 @@ export function ExpBar({ level, exp }: { level: number; exp: number }) {
   );
 }
 
+// ---------- 管理员授予的称号标签 ----------
+export function TitleTag({ name, color, size = "sm" }: { name: string; color: string; size?: "sm" | "xs" }) {
+  return (
+    <span
+      className={cn("pill border", size === "sm" ? "text-[11px]" : "text-[10px]")}
+      style={{
+        color,
+        borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
+        background: `color-mix(in srgb, ${color} 10%, transparent)`,
+      }}
+      title={`称号：${name}`}
+    >
+      {name}
+    </span>
+  );
+}
+
 // ---------- 标签 ----------
 export function Tag({
   children,

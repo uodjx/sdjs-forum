@@ -14,10 +14,12 @@ import { fetchReactionStats } from "@/lib/queries";
 import type { ReactionCounts, ReactionType } from "@/lib/types";
 import { emptyCounts } from "@/lib/utils";
 import { ReactionBar } from "@/components/reaction-bar";
-import { Avatar, LevelChip, Tag, Spinner, ConfirmButton, Empty } from "@/components/ui";
+import { Avatar, LevelChip, Tag, Spinner, ConfirmButton, Empty, TitleTag } from "@/components/ui";
 import { PollBox } from "@/components/poll";
 import { CommentSection } from "@/components/comment-section";
 import { LazyImg } from "@/components/post-card";
+import { VideoPlayer } from "@/components/video-player";
+import { isVideoUrl } from "@/components/media-uploader";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { displayName, timeAgo, formatNum, cn } from "@/lib/utils";
@@ -48,7 +50,7 @@ export default function PostPage() {
     queryFn: async (): Promise<PostBundle | null> => {
       const { data: p } = await supabase()
         .from("posts")
-        .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type)")
+        .select("*, profiles(username,anonymous_name,avatar_url,level), boards(id,name,icon,color,type), title_info:titles(name,color)")
         .eq("id", id)
         .maybeSingle();
       const post = (p as unknown as Post) ?? null;
@@ -231,6 +233,7 @@ export default function PostPage() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className={cn("text-sm font-medium", isAnon && "text-text2")}>{name}</span>
+              {post.title_info && !isAnon && <TitleTag name={post.title_info.name} color={post.title_info.color} />}
               {!isAnon && post.profiles && <LevelChip level={post.profiles.level} />}
             </div>
             <p className="tnum flex items-center gap-1 text-[11px] text-text2">
@@ -284,10 +287,18 @@ export default function PostPage() {
           </div>
         )}
 
-        {post.images.length > 0 && (
+        {post.images.filter((u) => !isVideoUrl(u)).length > 0 && (
           <div className="mt-4 space-y-2">
-            {post.images.map((img, i) => (
+            {post.images.filter((u) => !isVideoUrl(u)).map((img, i) => (
               <LazyImg key={i} src={img} alt={`${post.title} 配图${i + 1}`} />
+            ))}
+          </div>
+        )}
+
+        {post.images.filter(isVideoUrl).length > 0 && (
+          <div className="mt-4 space-y-2">
+            {post.images.filter(isVideoUrl).map((v, i) => (
+              <VideoPlayer key={i} src={v} />
             ))}
           </div>
         )}

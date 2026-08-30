@@ -58,10 +58,12 @@ export interface Post {
   comment_count: number;
   reaction_count: number;
   topic_id: string | null;
+  title_id: string | null;
   created_at: string;
   last_activity_at: string;
   profiles?: PostAuthor | null;
   boards?: Pick<Board, "name" | "icon" | "color" | "type"> | null;
+  title_info?: Pick<Title, "name" | "color"> | null;
 }
 
 export interface Comment {
@@ -71,12 +73,31 @@ export interface Comment {
   parent_comment_id: string | null;
   reply_to_user_id: string | null;
   content: string;
+  images: string[];
   is_anonymous: boolean;
   status: "published" | "pending" | "deleted";
   reaction_count: number;
+  title_id: string | null;
   created_at: string;
   profiles?: PostAuthor | null;
   reply_to?: PostAuthor | null;
+  title_info?: Pick<Title, "name" | "color"> | null;
+}
+
+export interface Title {
+  id: string;
+  name: string;
+  color: string;
+  description: string | null;
+  created_at: string;
+}
+
+export interface UserTitle {
+  id: string;
+  user_id: string;
+  title_id: string;
+  granted_at: string;
+  titles?: Pick<Title, "name" | "color" | "description"> | null;
 }
 
 export type ReactionType = "like" | "haha" | "wow" | "sad" | "stunned";

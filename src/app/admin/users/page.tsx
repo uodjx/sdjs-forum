@@ -2,11 +2,13 @@
 
 import { toast } from "sonner";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Award } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Profile } from "@/lib/types";
+import type { Profile, Title, UserTitle } from "@/lib/types";
+import { fetchUserTitles } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
-import { Empty, Spinner, ConfirmButton, Avatar } from "@/components/ui";
+import { Empty, Spinner, ConfirmButton, Avatar, TitleTag } from "@/components/ui";
 import { formatDate, cn } from "@/lib/utils";
 
 export default function AdminUsersPage() {
@@ -63,7 +65,7 @@ export default function AdminUsersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm">{u.username}</span>
                     <span className={cn("text-[10px] font-medium rounded-full px-2 py-0.5 border border-bd",
-                      u.role === "admin" ? "btn-danger !text-red" : u.role === "moderator" ? "border-amber/50 text-amber" : "bg-paper2")}>
+                      u.role === "admin" ? "btn-danger !text-red" : u.role === "moderator" ? "border-amber/50 text-amber" : "bg-surface2")}>
                       {u.role === "admin" ? "管理员" : u.role === "moderator" ? "版主" : "普通用户"}
                     </span>
                     {u.is_banned && (
@@ -72,19 +74,19 @@ export default function AdminUsersPage() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-inksoft mt-0.5">
+                  <p className="text-xs text-text2 mt-0.5">
                     Lv.{u.level} · 积分 {u.points} · 加入于 {formatDate(u.created_at)}
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {u.role !== "moderator" && u.role !== "admin" && (
-                  <button onClick={() => updateUser(u, { role: "moderator" })} className="btn-card btn-secondary px-2.5 py-1 text-xs">
+                  <button onClick={() => updateUser(u, { role: "moderator" })} className="btn-secondary px-2.5 py-1 text-xs">
                     设为版主
                   </button>
                 )}
                 {u.role === "moderator" && (
-                  <button onClick={() => updateUser(u, { role: "user" })} className="btn-card btn-secondary px-2.5 py-1 text-xs">
+                  <button onClick={() => updateUser(u, { role: "user" })} className="btn-secondary px-2.5 py-1 text-xs">
                     取消版主
                   </button>
                 )}
@@ -98,15 +100,91 @@ export default function AdminUsersPage() {
                     封禁
                   </ConfirmButton>
                 ) : (
-                  <button onClick={() => updateUser(u, { banned: false })} className="btn-card btn-secondary !text-green px-2.5 py-1 text-xs">
+                  <button onClick={() => updateUser(u, { banned: false })} className="btn-secondary !text-green px-2.5 py-1 text-xs">
                     解封
                   </button>
                 )}
               </div>
+              <UserTitleEditor userId={u.id} onChanged={() => qc.invalidateQueries({ queryKey: ["adminUsers"] })} />
             </div>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+
+// 用户称号编辑：展开后勾选/取消该用户持有的称号
+function UserTitleEditor({ userId, onChanged }: { userId: string; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [titles, setTitles] = useState<Title[] | null>(null);
+  const [userTitles, setUserTitles] = useState<UserTitle[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadAll = async () => {
+    const [t, ut] = await Promise.all([
+      supabase().from("titles").select("*").order("created_at", { ascending: false }),
+      fetchUserTitles(userId),
+    ]);
+    setTitles((t.data as Title[]) ?? []);
+    setUserTitles(ut);
+  };
+
+  useEffect(() => {
+    if (open && titles === null) {
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      loadAll();
+    }
+  }, [open]);
+
+  const toggle = async (titleId: string) => {
+    setBusy(true);
+    try {
+      const held = (userTitles ?? []).some((ut) => ut.title_id === titleId);
+      if (held) {
+        await supabase().from("user_titles").delete().match({ user_id: userId, title_id: titleId });
+        toast.success("已撤销称号");
+      } else {
+        await supabase().from("user_titles").insert({ user_id: userId, title_id: titleId });
+        toast.success("已授予称号");
+      }
+      setUserTitles(await fetchUserTitles(userId));
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "操作失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const heldIds = new Set((userTitles ?? []).map((ut) => ut.title_id));
+
+  return (
+    <div className="mt-2">
+      <button onClick={() => setOpen((v) => !v)} className="btn btn-ghost btn-sm text-text2">
+        <Award size={12} /> 称号 {userTitles ? `（持有 ${userTitles.length}）` : ""}
+      </button>
+      {open && (titles === null || userTitles === null ? (
+        <Spinner />
+      ) : titles.length === 0 ? (
+        <p className="mt-1 text-xs text-text2">还没有创建称号，先去「称号管理」创建</p>
+      ) : (
+        <div className="mt-1.5 space-y-1.5">
+          {titles.map((t) => (
+            <label key={t.id} className="flex cursor-pointer items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={heldIds.has(t.id)}
+                disabled={busy}
+                onChange={() => toggle(t.id)}
+                className="accent-[var(--brand)]"
+              />
+              <TitleTag name={t.name} color={t.color} size="xs" />
+            </label>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

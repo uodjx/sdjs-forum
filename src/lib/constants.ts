@@ -27,14 +27,8 @@ export function levelTitle(level: number): string {
   return LEVELS[Math.min(Math.max(level, 1), LEVELS.length) - 1].title;
 }
 
-// 自动徽章（达到条件即点亮，按需扩展）
-export const BADGES: { key: string; emoji: string; name: string; desc: string }[] = [
-  { key: "first_post", emoji: "🎉", name: "第一帖", desc: "发布了第一个帖子" },
-  { key: "post_10", emoji: "✍️", name: "笔耕不辍", desc: "累计发帖 10 篇" },
-  { key: "reaction_10", emoji: "🔥", name: "人气新星", desc: "累计获得 10 次反应" },
-  { key: "checkin_7", emoji: "📅", name: "坚持签到", desc: "连续签到 7 天" },
-  { key: "helpful", emoji: "🤝", name: "热心肠", desc: "在失物招领发过帖" },
-];
+// 称号由管理员在后台创建并授予用户（见 titles / user_titles 表），
+// 前端不再有自动触发的成就徽章。
 
 // 通知类型文案
 export const NOTIF_META: Record<string, { icon: string; label: string }> = {

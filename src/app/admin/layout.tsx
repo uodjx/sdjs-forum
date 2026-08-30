@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore, type ReactNode } from "react";
 import {
-  BarChart3, FileText, Flag, LayoutGrid, Lock, LogIn, Megaphone, Moon, Sun, Users,
+  Award, BarChart3, FileText, Flag, LayoutGrid, Lock, LogIn, Megaphone, Moon, Sun, Users,
 } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { Empty, NotConfigured, Spinner } from "@/components/ui";
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/admin", label: "总览", icon: BarChart3, roles: ["admin", "moderator"] },
   { href: "/admin/posts", label: "帖子管理", icon: FileText, roles: ["admin", "moderator"] },
   { href: "/admin/reports", label: "举报处理", icon: Flag, roles: ["admin", "moderator"] },
+  { href: "/admin/titles", label: "称号管理", icon: Award, roles: ["admin"] },
   { href: "/admin/users", label: "用户管理", icon: Users, roles: ["admin"] },
   { href: "/admin/boards", label: "板块管理", icon: LayoutGrid, roles: ["admin"] },
   { href: "/admin/topics", label: "话题发布", icon: Megaphone, roles: ["admin"] },
